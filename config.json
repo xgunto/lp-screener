@@ -1,0 +1,54 @@
+{
+  "_catatan": "Konfigurasi Screener Strat A (gaya 0xandoriginal). Angka persen ditulis sebagai persen (0.3 = 0,3%). Isi null pada sebuah ambang untuk mematikan ambang itu.",
+  "strat_a": {
+    "step1_timeframe": "2h",
+    "_step1_catatan": "Step 1 = filter Meteora Top Performers. Volume dan Fee/Active TVL memakai jendela 2 jam.",
+    "min_pool_age_hours": 4,
+    "min_market_cap_usd": 250000,
+    "min_holders": 500,
+    "min_volume_usd": 2000,
+    "min_active_tvl_usd": 5000,
+    "min_fee_active_tvl_pct": 0.3,
+    "dlmm_only": true,
+    "_step2_catatan": "Step 2 = filter ala LP Agent, dihitung dari data Meteora (API LP Agent butuh key). Perubahan Fee/TVL 1h = fee_tvl_ratio_change_pct - 100.",
+    "step2_min_market_cap_usd": 250000,
+    "step2_min_liquidity_usd": 5000,
+    "step2_liquidity_field": "tvl",
+    "step2_min_volume_24h_usd": 1000,
+    "min_fee_tvl_1h_pct": 1,
+    "min_fee_tvl_change_1h_pct": 1,
+    "_mode_catatan": "both = harus lolos Step 1 DAN Step 2 (dan RugCheck). step1_only = cukup Step 1 (dan RugCheck). step2_only = cukup Step 2 (dan RugCheck).",
+    "require_steps": "both",
+    "drop_pools_older_than_days": null
+  },
+  "rugcheck": {
+    "enabled": true,
+    "require_not_rugged": true,
+    "require_no_danger_risks": true,
+    "require_mint_authority_revoked": true,
+    "require_freeze_authority_revoked": true,
+    "max_score_normalised": null
+  },
+  "notifikasi": {
+    "_catatan": "Modal dan Range yang ditulis di pesan Telegram. Range -62% diambil dari jurnal posisi Strat A (Range -62% / 100 bin). Modal tidak tetap di data lama, jadi 1 SOL hanya nilai awal; silakan ganti.",
+    "modal_sol": 1,
+    "range": "-62%",
+    "anti_spam_days": 7,
+    "max_tokens_per_message": 10,
+    "anti_spam_per_token": true,
+    "_anti_spam_catatan": "Satu pool hanya dikirim sekali. anti_spam_per_token=true: token yang sama juga tidak dikirim ulang lewat pool lain, dan maksimal 1 pool per token per run. Catatan dihapus setelah anti_spam_days hari, setelah itu token/pool boleh dikirim lagi kalau masih lolos."
+  },
+  "universe": {
+    "min_tvl_or_active_tvl_usd": 5000,
+    "quote_mints": {
+      "So11111111111111111111111111111111111111112": "SOL",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": "USDC",
+      "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": "USDT"
+    }
+  },
+  "http": {
+    "timeout_seconds": 30,
+    "max_retries": 5,
+    "delay_between_requests_seconds": 0.25
+  }
+}

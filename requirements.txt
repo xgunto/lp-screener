@@ -1,0 +1,2 @@
+# Tidak ada paket tambahan. Skrip hanya memakai pustaka bawaan Python 3.8+.
+# File ini tetap ada supaya langkah 'pip install -r requirements.txt' di panduan tetap jalan.
