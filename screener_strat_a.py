@@ -211,7 +211,14 @@ def rugcheck_eval(http, mint, c):
     sn = num(d.get("score_normalised"))
     if mx is not None and (sn is None or sn > mx):
         reasons.append("score_normalised %s > %s" % (sn, mx))
+    known = d.get("knownAccounts") or {}
+    pool_types = {"AMM", "LOCKER", "CLOB"}
+    th = d.get("topHolders") or []
+    ex = [h for h in th if known.get(h.get("address"), {}).get("type") not in pool_types
+          and known.get(h.get("owner"), {}).get("type") not in pool_types]
+    top10 = sum(num(h.get("pct")) or 0 for h in ex[:10]) if th else None
     return {"status": "good" if not reasons else "bad", "reasons": reasons,
+            "top10_holders_pct_excl_pools": None if top10 is None else round(top10, 2),
             "warn_risks": warn, "score_normalised": sn}
 
 
@@ -298,9 +305,12 @@ def build_keterangan(r, ncfg):
         "MCap %s, holder %s" % (fmt_usd(r["mcap"]), "-" if r["holders"] is None else int(r["holders"])),
         "RugCheck aman (mint & freeze authority dicabut, tanpa risiko danger, tidak rugged)",
     ]
-    saran = ("Saran: single side SOL, range %s dari harga sekarang. Close kalau harga sudah di atas batas atas "
-             "range lebih dari 1 jam, atau kalau Fee/TVL 1h turun jauh di bawah 1%%. Cut loss kalau candle 15m "
-             "ditutup di bawah batas bawah range. Cek chart dulu sebelum masuk." % rng)
+    tr = r.get("trend") or {}
+    if tr.get("status") == "green":
+        parts.append("Supertrend 15m hijau (level indikatif %.6g %s)" % (tr["value"], r.get("quote") or ""))
+    saran = ("Saran: Bid Ask single side SOL, range %s dari harga sekarang. Close kalau harga sudah di atas batas atas "
+             "range lebih dari 1 jam, atau kalau Fee/TVL 1h turun jauh di bawah 1%%. Cut loss kalau Supertrend 15m berubah merah dan transaksi jual 1 jam lebih banyak dari beli, atau kalau candle 15m "
+             "ditutup di bawah batas bawah range. Pasang TP/SL sebelum masuk. Bot ini hanya mengirim kandidat baru, bukan peringatan untuk posisi terbuka. Cek chart dulu sebelum masuk." % rng)
     return "; ".join(parts) + ". " + saran
 
 
@@ -334,6 +344,169 @@ def telegram_send(text):
     if not d.get("ok"):
         raise RuntimeError("Telegram menjawab gagal: %s" % json.dumps(d)[:300])
     return True
+
+
+# ---------------------------------------------------------------- Filter tambahan notifikasi Strat A
+def dexscreener_token(http, mint):
+    d = http.get_json("https://api.dexscreener.com/latest/dex/tokens/" + mint)
+    pairs = [p for p in ((d or {}).get("pairs") or []) if p.get("chainId") == "solana"]
+    vol = sum((num((p.get("volume") or {}).get("h24")) or 0) for p in pairs)
+    image = any((p.get("info") or {}).get("imageUrl") for p in pairs)
+    return {"volume_24h": vol if pairs else None, "has_image": image}
+
+
+def additional_token_check(http, r, cfg, cache):
+    if not cfg.get("enabled", True):
+        return []
+    mint = r["mint"]
+    if mint not in cache:
+        cache[mint] = dexscreener_token(http, mint)
+    ds = cache[mint]
+    fails = []
+    if r["mcap"] is None or r["mcap"] < cfg.get("min_market_cap_usd", 250000):
+        fails.append("MCap tambahan tidak memenuhi")
+    v = ds.get("volume_24h")
+    minimum = cfg.get("min_dexscreener_volume_24h_usd", 1000000)
+    if v is None:
+        fails.append("volume 24 jam DexScreener tidak tersedia")
+    elif v < minimum:
+        fails.append("volume 24 jam DexScreener %s < %s" % (fmt_usd(v), fmt_usd(minimum)))
+    if cfg.get("require_token_image", True) and not (r["has_icon"] or ds.get("has_image")):
+        fails.append("token tanpa gambar")
+    top10 = r.get("rugcheck", {}).get("top10_holders_pct_excl_pools")
+    if top10 is None:
+        top10 = r.get("meteora_top_holders_pct")
+    if top10 is None:
+        fails.append("data Top10 holder tidak tersedia")
+    elif top10 >= cfg.get("max_top10_holders_pct", 30):
+        fails.append("Top10 holder %s >= %s" % (fmt_pct(top10), fmt_pct(cfg.get("max_top10_holders_pct", 30))))
+    return fails
+
+
+def trend_15m(http, r):
+    now = int(time.time())
+    # Ambil candle 15 menit langsung dari GeckoTerminal, cadangan dari Meteora 5 menit.
+    candles = []
+    source = "GeckoTerminal"
+    try:
+        d = http.get_json(
+            "https://api.geckoterminal.com/api/v2/networks/solana/pools/" + r["pool"] + "/ohlcv/minute",
+            {"aggregate": 15, "limit": 200, "currency": "token", "token": r["mint"]})
+        raw = (((d or {}).get("data") or {}).get("attributes") or {}).get("ohlcv_list") or []
+        for c in raw:
+            vals = [num(c[i]) for i in range(1, 5)]
+            if None not in vals and min(vals) > 0:
+                o, h, l, cl = vals
+                candles.append({"t": int(c[0]), "o": o, "h": h, "l": l, "c": cl})
+    except (RuntimeError, ValueError, TypeError, KeyError, IndexError, AttributeError) as ex:
+        NOTES.append("GeckoTerminal %s: %s; mencoba Meteora." % (r["pool"], str(ex)[:150]))
+    candles = sorted([c for c in candles if c["t"] + 900 <= now], key=lambda c: c["t"])
+    if len(candles) < 20 or now - (candles[-1]["t"] + 900) > 3600:
+        source = "Meteora"
+        raw = {}
+        end = now
+        for i in range(4):
+            start = end - 5 * 3600
+            d = http.get_json("https://dlmm.datapi.meteora.ag/pools/" + r["pool"] + "/ohlcv",
+                              {"timeframe": "5m", "start_time": start, "end_time": end}, ok404=True)
+            data = (d or {}).get("data") or []
+            for c in data:
+                t = int(c["timestamp"])
+                vals = [num(c.get(k)) for k in ("open", "high", "low", "close")]
+                if None in vals or min(vals) <= 0:
+                    continue
+                o, h, l, cl = vals
+                if r.get("token_side") == "y":
+                    o, h, l, cl = 1 / o, 1 / l, 1 / h, 1 / cl
+                raw[t] = {"t": t, "o": o, "h": h, "l": l, "c": cl}
+            end = start
+        groups = {}
+        for t in sorted(raw):
+            bucket = t - t % 900
+            if bucket + 900 > now:
+                continue
+            c = raw[t]
+            if bucket not in groups:
+                groups[bucket] = {"t": bucket, "o": c["o"], "h": c["h"], "l": c["l"], "c": c["c"]}
+            else:
+                g = groups[bucket]
+                g["h"] = max(g["h"], c["h"])
+                g["l"] = min(g["l"], c["l"])
+                g["c"] = c["c"]
+        candles = [groups[t] for t in sorted(groups)]
+        # Awal potongan pertama mungkin hanya berisi sebagian candle 15 menit.
+        if candles and candles[0]["t"] < end:
+            candles = candles[1:]
+    if len(candles) < 20:
+        return {"status": "unknown", "reason": "data candle 15m tidak cukup"}
+    if now - (candles[-1]["t"] + 900) > 3600:
+        return {"status": "unknown", "reason": "data candle 15m sudah lama"}
+
+    for c in candles:
+        body_lo, body_hi = min(c["o"], c["c"]), max(c["o"], c["c"])
+        if c["l"] < body_lo * 0.2:
+            c["l"] = body_lo
+        if c["h"] > body_hi * 5:
+            c["h"] = body_hi
+
+    period, mult = 10, 3.0
+    tr, atr = [], [None] * len(candles)
+    for i, c in enumerate(candles):
+        if i == 0:
+            tr.append(c["h"] - c["l"])
+        else:
+            pc = candles[i - 1]["c"]
+            tr.append(max(c["h"] - c["l"], abs(c["h"] - pc), abs(c["l"] - pc)))
+        if i == period - 1:
+            atr[i] = sum(tr[:period]) / period
+        elif i >= period:
+            atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period
+
+    lower = upper = None
+    direction = 1
+    for i in range(period - 1, len(candles)):
+        c = candles[i]
+        mid = (c["h"] + c["l"]) / 2
+        bl, bu = mid - mult * atr[i], mid + mult * atr[i]
+        if lower is None:
+            lower, upper = bl, bu
+            direction = 1
+            continue
+        prev_close = candles[i - 1]["c"]
+        pl, pu = lower, upper
+        lower = max(bl, pl) if prev_close > pl else bl
+        upper = min(bu, pu) if prev_close < pu else bu
+        if direction == -1 and c["c"] > pu:
+            direction = 1
+        elif direction == 1 and c["c"] < pl:
+            direction = -1
+    return {"status": "green" if direction == 1 else "red",
+            "value": lower if direction == 1 else upper, "source": source}
+
+
+def apply_additional_filters(http, passed, cfg):
+    ep = cfg.get("evilpanda_partial", {})
+    trend_cfg = cfg.get("trend_filter", {})
+    out, ds_cache = [], {}
+    for r in passed:
+        fails = []
+        try:
+            fails.extend(additional_token_check(http, r, ep, ds_cache))
+            if not fails and trend_cfg.get("enabled", True):
+                tr = trend_15m(http, r)
+                r["trend"] = tr
+                if tr["status"] == "red":
+                    fails.append("Supertrend 15m merah (tren turun)")
+                elif tr["status"] != "green":
+                    fails.append(tr.get("reason", "tren tidak diketahui"))
+        except (RuntimeError, ValueError, TypeError, KeyError, IndexError, AttributeError) as ex:
+            fails.append("data tambahan gagal diambil: %s" % str(ex)[:150])
+            ERRORS.append("Filter tambahan %s: %s" % (r.get("symbol"), str(ex)[:150]))
+        if fails:
+            print("  - %s pool %s ditolak filter tambahan: %s" % (r.get("symbol"), r["pool"], "; ".join(fails)))
+        else:
+            out.append(r)
+    return out
 
 
 # ---------------------------------------------------------------- Scan
@@ -389,6 +562,9 @@ def scan(cfg):
         rows.append({
             "symbol": tok.get("symbol"), "name": tok.get("name"), "mint": tok.get("address"),
             "pool": addr, "pair": p24.get("name"), "quote": other.get("symbol"),
+                    "token_side": side,
+                    "has_icon": bool(tok.get("icon")),
+                    "meteora_top_holders_pct": num(tok.get("top_holders_pct")),
             "mcap": num(tok.get("market_cap")), "holders": num(tok.get("holders")),
             "pool_age_h": hours_since(p24.get("pool_created_at"), now_ms),
             "s1_volume": num(p1.get("volume")),
@@ -438,6 +614,7 @@ def scan(cfg):
             r["rugcheck"] = {"status": "tidak dicek", "reasons": []}
         passed = list(cand)
 
+    passed = apply_additional_filters(http, passed, cfg)
     passed.sort(key=lambda r: -(r["fee_tvl_1h_pct"] or 0))
     stats = {
         "pools_scanned": len(pools24), "quote_pairs_skipped": skipped, "pools_evaluated": len(rows),
@@ -457,7 +634,7 @@ def print_row(r):
 
 
 def main():
-    with open(os.path.join(HERE, "config.json"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "config.json"), encoding="utf-8-sig") as f:
         cfg = json.load(f)
     ncfg = cfg.get("notifikasi", {})
     dry = env_flag("DRY_RUN")

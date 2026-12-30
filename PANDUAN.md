@@ -239,8 +239,22 @@ Buka `config.json` (di GitHub: klik file → ikon pensil).
 - `notifikasi.modal_sol`: angka modal yang ditulis di pesan. Nilai awal **1**.
 - `notifikasi.range`: range yang ditulis di pesan. Nilai awal **"-62%"**.
 - `strat_a.require_steps`: `"both"` = harus lolos Step 1 dan Step 2 (bawaan).
-- Filter lain ada di bagian `strat_a`.
+- Filter lain ada di bagian `strat_a`, `evilpanda_partial`, dan `trend_filter`.
 
 Setelah edit di GitHub, klik **Commit changes**.
 
 Hasil screener bukan saran keuangan. Selalu cek chart dan kondisi token sebelum masuk posisi.
+
+---
+
+## Versi perbaikan: kalau sudah memasang paket sebelumnya
+
+Jika paket sebelumnya sudah terpasang di GitHub, ganti tiga file dengan isi dari paket baru ini:
+- `screener_strat_a.py`
+- `config.json`
+- `README.md`
+
+Jangan timpa `state/sent.json` supaya catatan notifikasi lama tetap ada. Kalau kamu sudah mengubah modal atau range di `config.json`, salin perubahan itu ke file baru. Jika sebelumnya mengedit ketiga file melalui GitHub, cara paling sederhana adalah menyalin seluruh isi file baru ke editor masing-masing file di GitHub.
+
+Versi ini juga memeriksa filter tambahan EvilPanda dan menolak token yang Supertrend 15 menitnya merah. Keduanya bisa dimatikan dengan mengubah `enabled` menjadi `false` pada `evilpanda_partial` atau `trend_filter` di `config.json`.
+Bot standalone ini hanya mengirim kandidat baru. Bot tidak memantau posisi yang sudah dibuka, jadi pasang TP/SL sebelum membuka posisi.

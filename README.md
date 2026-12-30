@@ -23,7 +23,9 @@ Step 2 — jendela 1 jam, dihitung dari data Meteora:
 
 Safety — RugCheck harus "good": tidak rugged, tidak ada risiko level danger, mint authority dan freeze authority sudah dicabut.
 
-Token lolos kalau **Step 1 dan Step 2 lolos dan RugCheck good** (`require_steps: "both"`).
+Token harus lolos **Step 1 dan Step 2 dan RugCheck good** (`require_steps: "both"`), lalu melewati dua pemeriksaan tambahan:
+- Pemeriksaan tambahan EvilPanda (sebagian): volume 24 jam DexScreener minimal $1.000.000, token punya gambar, dan 10 holder terbesar (di luar pool/locker) memegang kurang dari 30%.
+- Supertrend(10,3) pada candle 15 menit terakhir yang sudah ditutup harus hijau. Jika datanya tidak tersedia, token tidak dikirim.
 
 ## Pesan Telegram
 
@@ -47,4 +49,4 @@ TEST_MESSAGE=1 python screener_strat_a.py   # kirim satu pesan tes
 
 Pool/token yang sudah dikirim dicatat di `state/sent.json`. GitHub Actions menyimpan file ini kembali ke repo. Catatan lebih tua dari 7 hari dihapus.
 
-Sumber data: Meteora Pool Discovery API (`pool-discovery-api.datapi.meteora.ag`) dan RugCheck (`api.rugcheck.xyz`), keduanya publik.
+Sumber data publik: Meteora Pool Discovery API (`pool-discovery-api.datapi.meteora.ag`), Meteora DLMM API, RugCheck (`api.rugcheck.xyz`), DexScreener, dan GeckoTerminal.

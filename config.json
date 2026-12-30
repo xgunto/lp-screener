@@ -50,5 +50,17 @@
     "timeout_seconds": 30,
     "max_retries": 5,
     "delay_between_requests_seconds": 0.25
+  },
+  "evilpanda_partial": {
+    "_catatan": "Pemeriksaan tambahan EvilPanda sebagian, sama dengan screener asli.",
+    "enabled": true,
+    "min_market_cap_usd": 250000,
+    "min_dexscreener_volume_24h_usd": 1000000,
+    "require_token_image": true,
+    "max_top10_holders_pct": 30
+  },
+  "trend_filter": {
+    "_catatan": "Kirim hanya jika Supertrend(10,3) 15 menit pada candle yang sudah ditutup berwarna hijau. Jika data tidak tersedia, token tidak dikirim.",
+    "enabled": true
   }
 }
