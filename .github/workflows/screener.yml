@@ -1,0 +1,71 @@
+name: Screener Strat A Meteora
+
+on:
+  schedule:
+    # Setiap jam, di menit ke-7 (waktu GitHub = UTC). Contoh: 07:07 UTC = 14:07 WIB.
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pilih mode lalu klik Run workflow"
+        type: choice
+        default: scan
+        options:
+          - scan          # scan biasa, kirim Telegram kalau ada token baru yang lolos
+          - dry_run       # scan tapi pesan hanya dicetak di log, tidak dikirim
+          - test_message  # kirim satu pesan tes ke Telegram
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screener-strat-a
+  cancel-in-progress: false
+
+jobs:
+  screener:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Ambil kode dari repo
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install kebutuhan
+        run: pip install -r requirements.txt
+
+      - name: Jalankan screener
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODE: ${{ github.event.inputs.mode || 'scan' }}
+        run: |
+          if [ "$MODE" = "dry_run" ]; then
+            export DRY_RUN=1
+          elif [ "$MODE" = "test_message" ]; then
+            export TEST_MESSAGE=1
+          fi
+          python screener_strat_a.py
+
+      - name: Simpan status anti-spam ke repo
+        if: ${{ always() }}
+        run: |
+          if [ -n "$(git status --porcelain state/sent.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/sent.json
+            git commit -m "Update status notifikasi Strat A [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase origin "${GITHUB_REF_NAME}" && git push && break
+              echo "Push gagal, coba lagi ($i)..."
+              sleep 5
+            done
+          else
+            echo "Status anti-spam tidak berubah, tidak ada yang disimpan."
+          fi
