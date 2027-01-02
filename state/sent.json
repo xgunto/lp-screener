@@ -1,6 +1,16 @@
 {
   "_catatan": "Daftar pool yang sudah dikirim ke Telegram (anti-spam). Diurus otomatis oleh skrip dan GitHub Actions, jangan diedit.",
   "sent": {
+    "2EaPabotUYRjovx147aeG4ogmBBPtXo3jPs5A6zwW2yC": {
+      "symbol": "LiveWar",
+      "mint": "4q8Vxw6gJvGbH7wuGsYVppEiCPfJ6KKvBhD2Vvd2pump",
+      "sent_at_utc": "2027-01-02T11:17:06+00:00"
+    },
+    "4CDBBWpMuG9SndyEWDMku7ydRQLVxVYKZzmL5Ca7ePz5": {
+      "symbol": "Willow",
+      "mint": "8WnK5psDf7sXY1fCWB6LyLH5pkZfGfTqw2ChkpMbpump",
+      "sent_at_utc": "2027-01-02T11:17:07+00:00"
+    },
     "GT2o85sZVEdEBnjJ2Gbe6ijUSb6aRZ7aqeWkG74mNnYu": {
       "symbol": "$LEANBOY",
       "mint": "5C2PmN3aHgiXLysmsWafgQGiy3znLHt1MtAKvgjzpump",
